@@ -19,6 +19,7 @@ generic-service:
     COOKIES: "https://probation-frontend-components-dev.hmpps.service.justice.gov.uk/cookies-policy"
     PRIVACY: "https://probation-frontend-components-dev.hmpps.service.justice.gov.uk/privacy-policy"
     MANAGE_PEOPLE_ON_PROBATION_URL: 'https://manage-people-on-probation-dev.hmpps.service.justice.gov.uk'
+    MAS_API_URL: 'https://manage-supervision-and-delius-dev.hmpps.service.justice.gov.uk'
 
 generic-prometheus-alerts:
   alertSeverityOverride: manage-people-on-probation-alerts-nonpro

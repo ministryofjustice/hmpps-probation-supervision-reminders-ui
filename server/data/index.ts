@@ -6,6 +6,7 @@ import config from '../config'
 import HmppsAuditClient from './hmppsAuditClient'
 import logger from '../../logger'
 import ProbationFrontendComponentsApiClient from './probationFrontendComponentsClient'
+import MasApiClient from './masApiClient'
 
 const applicationInfo = applicationInfoSupplier()
 
@@ -20,8 +21,9 @@ export const dataAccess = () => {
     applicationInfo,
     hmppsAuthClient,
     probationFrontendComponentsApiClient: new ProbationFrontendComponentsApiClient(),
+    masApiClient: new MasApiClient(hmppsAuthClient),
     hmppsAuditClient: new HmppsAuditClient(config.sqs.audit),
   }
 }
 
-export { AuthenticationClient, HmppsAuditClient, ProbationFrontendComponentsApiClient }
+export { AuthenticationClient, HmppsAuditClient, MasApiClient, ProbationFrontendComponentsApiClient }

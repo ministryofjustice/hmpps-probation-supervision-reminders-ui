@@ -8,6 +8,7 @@
 {%- from "moj/components/page-header-actions/macro.njk" import mojPageHeaderActions -%}
 {%- from "govuk/components/error-summary/macro.njk" import govukErrorSummary -%}
 {%- from "govuk/components/service-navigation/macro.njk" import govukServiceNavigation -%}
+{%- from "moj/components/pagination/macro.njk" import mojPagination -%}
 {%- from "moj/components/notification-badge/macro.njk" import mojNotificationBadge -%}
 
 {% set pageTitle = applicationName + " - Home" %}
@@ -155,7 +156,7 @@
           </strong>
         </div>
       {% else %}
-        <p class="govuk-body" id="result-count">Showing {{ results | length }} result{{ 's' if results | length != 1 }}.</p>
+        <p class="govuk-body" id="result-count">Showing {{ pagination.from }} to {{ pagination.to }} of {{ pagination.total }} result{{ 's' if pagination.total != 1 }}.</p>
         {{ govukTable({
           attributes: {
             'data-qa': 'reminders-table'
@@ -163,6 +164,12 @@
           head: headers,
           rows: results
         }) }}
+        {{ mojPagination({
+          items: pagination.items,
+          previous: pagination.previous,
+          next: pagination.next,
+          landmarkLabel: 'Reminders pagination'
+        }) if pagination.pages > 1 }}
       {% endif %}
     </div>
   </div>

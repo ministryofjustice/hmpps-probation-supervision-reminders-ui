@@ -68,8 +68,11 @@ const mockAuditService = {
   logPageView: jest.fn().mockResolvedValue(undefined),
 }
 
+const mockGetLimitedAccessCrns = jest.fn().mockResolvedValue(new Set<string>())
+
 const mockServices = {
   auditService: mockAuditService,
+  caseAccessService: { getLimitedAccessCrns: mockGetLimitedAccessCrns },
   applicationInfo: {},
 } as unknown as Services
 
@@ -101,6 +104,13 @@ describe('Reminders routes', () => {
     jest.clearAllMocks()
   })
 
+  describe('GET /notification/:id limited access', () => {
+    it('returns 403 for a limited access case', async () => {
+      mockGetLimitedAccessCrns.mockResolvedValueOnce(new Set(['ABC123']))
+      await renderPageWithRoute('/notification/test-id-1').expect(403)
+    })
+  })
+
   describe('GET /', () => {
     it('responds with HTML', async () => {
       await renderPageWithRoute('/').expect('Content-Type', /html/)
@@ -120,6 +130,22 @@ describe('Reminders routes', () => {
       const notificationRes = await renderPageWithRoute('/')
 
       expect(notificationRes.text).toContain('ABC123')
+    })
+
+    it('checks limited access for the CRNs on the page', async () => {
+      await renderPageWithRoute('/')
+
+      expect(mockGetLimitedAccessCrns).toHaveBeenCalledWith(user.username, ['ABC123'])
+    })
+
+    it('hides details of limited access cases', async () => {
+      mockGetLimitedAccessCrns.mockResolvedValueOnce(new Set(['ABC123']))
+      const res = await renderPageWithRoute('/')
+
+      expect(res.text).not.toContain('Test reminder message')
+      expect(res.text).not.toContain('0800-test')
+      expect(res.text).toContain('Restricted')
+      expect(res.text).toContain('ABC123')
     })
 
     it('renders the correct link to a notification', async () => {

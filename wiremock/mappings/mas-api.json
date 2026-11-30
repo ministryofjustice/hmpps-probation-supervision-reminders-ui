@@ -1,0 +1,15 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "urlPattern": "/mas-api/user/.*/access",
+        "method": "POST"
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": { "access": [] },
+        "headers": { "Content-Type": "application/json;charset=UTF-8" }
+      }
+    }
+  ]
+}

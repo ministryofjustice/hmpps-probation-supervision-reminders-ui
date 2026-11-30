@@ -23,6 +23,7 @@ services:
       - HMPPS_AUTH_URL=http://wiremock:8080/auth
       - TOKEN_VERIFICATION_API_URL=http://wiremock:8080/verification
       - MANAGE_PEOPLE_ON_PROBATION_URL=http://wiremock:8080
+      - MAS_API_URL=http://wiremock:8080/mas-api
       - PROBATION_FRONTEND_COMPONENTS_API_URL=http://wiremock:8080/probation-frontend-components
       - NOTIFY_API_URL=http://wiremock:8080/notifications-api
       - TOKEN_VERIFICATION_ENABLED=true
