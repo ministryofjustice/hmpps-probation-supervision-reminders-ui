@@ -75,7 +75,7 @@ docker exec mpop-reminders-ui-redis redis-cli TTL "sess:<id>"
 docker exec mpop-reminders-ui-redis redis-cli DEL "sess:<id>"
 
 # clear everything
-docker exec mpop-redis redis-cli FLUSHALL
+docker exec mpop-reminders-ui-redis redis-cli FLUSHALL
 ```
 
 RedisInsight is at http://localhost:5540 (connection `redis://default@redis:6379`) if you prefer a UI.
