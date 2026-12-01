@@ -45,6 +45,41 @@ npm run start:dev
 
 Open http://localhost:3000 in your browser.
 
+### Running with Redis locally
+
+Redis is only used for the session store when `REDIS_ENABLED=true`. To run the app with it locally (for example to inspect the session):
+
+1. Start Redis and RedisInsight:
+
+   ```bash
+   docker compose -f docker-compose-redis.yml up -d
+   ```
+
+2. In `.env` set `REDIS_ENABLED=true` and `REDIS_HOST=localhost`, then restart the app. Set `REDIS_ENABLED` back to `false` when finished.
+3. Sign in and use the app. Session keys are named `sess:<sessionId>`.
+
+Useful commands (container name is `mpop-redis`):
+
+```bash
+# list session keys / count all keys
+docker exec mpop-redis redis-cli --scan --pattern "sess:*"
+docker exec mpop-redis redis-cli DBSIZE
+
+# whole session, pretty printed
+docker exec mpop-redis redis-cli GET "sess:<id>" | jq .
+
+# seconds left before the session expires
+docker exec mpop-redis redis-cli TTL "sess:<id>"
+
+# delete a session (forces a new sign-in)
+docker exec mpop-redis redis-cli DEL "sess:<id>"
+
+# clear everything
+docker exec mpop-redis redis-cli FLUSHALL
+```
+
+RedisInsight is at http://localhost:5540 (connection `redis://default@redis:6379`) if you prefer a UI.
+
 ## Formatting
 
 ### Check formatting
