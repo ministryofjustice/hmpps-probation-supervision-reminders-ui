@@ -8,6 +8,7 @@ import { asArray, asDate } from '../utils/url'
 import getAllNotifications from '../utils/notifyUtils'
 import { formatDate, parseDate } from '../utils/utils'
 import config from '../config'
+import getPagination from '../utils/pagination'
 
 const escapeHtml = (value: unknown): string =>
   String(value ?? '')
@@ -17,7 +18,7 @@ const escapeHtml = (value: unknown): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
 
-export default function reminderRoutes(router: Router, { auditService }: Services): Router {
+export default function reminderRoutes(router: Router, { auditService, caseAccessService }: Services): Router {
   const notifyClient = config.notify.customUrl
     ? new NotifyClient(config.notify.customUrl, config.notify.apiKey)
     : new NotifyClient(config.notify.apiKey)
@@ -48,40 +49,58 @@ export default function reminderRoutes(router: Router, { auditService }: Service
 
     const notifications = await getAllNotifications(filters.from, filters.to)
     const headers = [{ text: 'To', classes: 'govuk-!-width-one-quarter' }, { text: 'Message' }, { text: 'Status' }]
-    const results = notifications
+    const filtered = notifications
       .filter(n => filterByKeywords(n, filters.keywords))
       .filter(n => filters.status.length === 0 || filters.status.includes(n.status))
       .filter(n => filters.template.length === 0 || filters.template.includes(n.template.id))
-      .map((n, index) => {
-        const id = encodeURIComponent(String(n.id))
-        const phoneNumber = escapeHtml(n.phone_number)
-        const reference = escapeHtml(n.reference)
-        const body = escapeHtml(n.body)
-        const sentAt = escapeHtml(n.sent_at)
 
-        let sentOn: string
-        try {
-          sentOn = `Sent on ${formatDate(parseDate(n.sent_at))}`
-        } catch {
-          sentOn = 'Sent date unavailable'
-        }
+    const pagination = getPagination(filtered.length, req.query.page, req.query)
+    const pageNotifications = filtered.slice(pagination.from - 1, pagination.to)
 
+    const limitedAccessCrns = await caseAccessService.getLimitedAccessCrns(
+      res.locals.user.username,
+      pageNotifications.map(n => n.reference),
+    )
+
+    const results = pageNotifications.map((n, index) => {
+      if (limitedAccessCrns.has(n.reference)) {
         return [
           {
-            html: `<a href="/notification/${id}" data-qa="phone-number-${index + 1}" class="govuk-!-font-weight-bold govuk-!-margin-bottom-1">${phoneNumber}</a><div class="secondary-text">${reference}</div>`,
+            html: `<span class="govuk-!-margin-bottom-1">Restricted</span><div class="secondary-text">${escapeHtml(n.reference)}</div>`,
           },
-          {
-            html: `<p class="govuk-!-margin-bottom-1">${body}</p>
+          { text: 'Restricted' },
+          { text: mapStatus(n.status) },
+        ]
+      }
+      const id = encodeURIComponent(String(n.id))
+      const phoneNumber = escapeHtml(n.phone_number)
+      const reference = escapeHtml(n.reference)
+      const body = escapeHtml(n.body)
+      const sentAt = escapeHtml(n.sent_at)
+
+      let sentOn: string
+      try {
+        sentOn = `Sent on ${formatDate(parseDate(n.sent_at))}`
+      } catch {
+        sentOn = 'Sent date unavailable'
+      }
+
+      return [
+        {
+          html: `<a href="/notification/${id}" data-qa="phone-number-${index + 1}" class="govuk-!-font-weight-bold govuk-!-margin-bottom-1">${phoneNumber}</a><div class="secondary-text">${reference}</div>`,
+        },
+        {
+          html: `<p class="govuk-!-margin-bottom-1">${body}</p>
           <time class="secondary-text" datetime="${sentAt}" title="${sentAt}">
             ${escapeHtml(sentOn)}
           </time>`,
-          },
-          { text: mapStatus(n.status) },
-        ]
-      })
+        },
+        { text: mapStatus(n.status) },
+      ]
+    })
 
     req.session.returnTo = req.url
-    res.render('pages/list', { headers, results, filters, minDate, maxDate })
+    res.render('pages/list', { headers, results, filters, minDate, maxDate, pagination })
   })
 
   router.get('/notification/:id', async (req, res) => {
@@ -90,6 +109,12 @@ export default function reminderRoutes(router: Router, { auditService }: Service
     const notification = (await notifyClient.getNotificationById(req.params.id)).data
     const templateName = (await notifyClient.getTemplateById(notification.template.id)).data.name
     const crn = notification.reference
+
+    if (crn && (await caseAccessService.getLimitedAccessCrns(res.locals.user.username, [crn])).has(crn)) {
+      res.status(403)
+      res.render('pages/error', { message: 'You do not have access to view this message', status: 403 })
+      return
+    }
 
     const previousNotifications = crn
       ? (await notifyClient.getNotifications('sms', null, crn, req.params.id)).data.notifications

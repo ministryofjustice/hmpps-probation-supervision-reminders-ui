@@ -3,6 +3,8 @@ import { LocalDate } from '@js-joda/core'
 import type { Notification } from 'notifications-node-client'
 import { appWithAllRoutes, user } from './testutils/appSetup'
 import type { Services } from '../services'
+import getAllNotifications from '../utils/notifyUtils'
+import config from '../config'
 import { Page } from '../services/auditService'
 
 const mockApiNotification: Notification = {
@@ -68,8 +70,11 @@ const mockAuditService = {
   logPageView: jest.fn().mockResolvedValue(undefined),
 }
 
+const mockGetLimitedAccessCrns = jest.fn().mockResolvedValue(new Set<string>())
+
 const mockServices = {
   auditService: mockAuditService,
+  caseAccessService: { getLimitedAccessCrns: mockGetLimitedAccessCrns },
   applicationInfo: {},
 } as unknown as Services
 
@@ -101,6 +106,56 @@ describe('Reminders routes', () => {
     jest.clearAllMocks()
   })
 
+  describe('GET / pagination', () => {
+    const total = config.pageSize * 2 + 5
+    const many: Notification[] = Array.from({ length: total }, (_, i) => ({
+      ...mockApiNotification,
+      id: `id-${i + 1}`,
+      reference: `C${String(i + 1).padStart(6, '0')}`,
+      phone_number: `07000 ${String(i + 1).padStart(6, '0')}`,
+      body: `Message number ${i + 1}x`,
+    }))
+    const pageTwoFirst = config.pageSize + 1
+    const pageTwoCrns = many.slice(config.pageSize, config.pageSize * 2).map(n => n.reference)
+
+    beforeEach(() => {
+      ;(getAllNotifications as jest.Mock).mockResolvedValueOnce(many)
+    })
+
+    it('renders only the requested page, checks only its CRNs and shows the range', async () => {
+      const res = await renderPageWithRoute('/?page=2')
+
+      expect(mockGetLimitedAccessCrns).toHaveBeenCalledWith(user.username, pageTwoCrns)
+      expect(res.text).toContain(`Message number ${pageTwoFirst}x`)
+      expect(res.text).not.toContain('Message number 1x')
+      expect(res.text).not.toContain(`Message number ${config.pageSize * 2 + 1}x`)
+      expect(res.text).toContain(`Showing ${pageTwoFirst} to ${config.pageSize * 2} of ${total} results`)
+    })
+
+    it('redacts restricted rows on the requested page', async () => {
+      mockGetLimitedAccessCrns.mockResolvedValueOnce(new Set([pageTwoCrns[0]]))
+      const res = await renderPageWithRoute('/?page=2')
+
+      expect(res.text).not.toContain(`Message number ${pageTwoFirst}x`)
+      expect(res.text).toContain(pageTwoCrns[0])
+      expect(res.text).toContain(`Message number ${pageTwoFirst + 1}x`)
+    })
+
+    it('keeps the filters in the pagination links', async () => {
+      const res = await renderPageWithRoute('/?page=2&status=delivered&keywords=Message')
+
+      expect(res.text).toContain('href="?status=delivered&amp;keywords=Message&amp;page=3"')
+      expect(res.text).toContain('href="?status=delivered&amp;keywords=Message&amp;page=1"')
+    })
+  })
+
+  describe('GET /notification/:id limited access', () => {
+    it('returns 403 for a limited access case', async () => {
+      mockGetLimitedAccessCrns.mockResolvedValueOnce(new Set(['ABC123']))
+      await renderPageWithRoute('/notification/test-id-1').expect(403)
+    })
+  })
+
   describe('GET /', () => {
     it('responds with HTML', async () => {
       await renderPageWithRoute('/').expect('Content-Type', /html/)
@@ -120,6 +175,22 @@ describe('Reminders routes', () => {
       const notificationRes = await renderPageWithRoute('/')
 
       expect(notificationRes.text).toContain('ABC123')
+    })
+
+    it('checks limited access for the CRNs on the page', async () => {
+      await renderPageWithRoute('/')
+
+      expect(mockGetLimitedAccessCrns).toHaveBeenCalledWith(user.username, ['ABC123'])
+    })
+
+    it('hides details of limited access cases', async () => {
+      mockGetLimitedAccessCrns.mockResolvedValueOnce(new Set(['ABC123']))
+      const res = await renderPageWithRoute('/')
+
+      expect(res.text).not.toContain('Test reminder message')
+      expect(res.text).not.toContain('0800-test')
+      expect(res.text).toContain('Restricted')
+      expect(res.text).toContain('ABC123')
     })
 
     it('renders the correct link to a notification', async () => {

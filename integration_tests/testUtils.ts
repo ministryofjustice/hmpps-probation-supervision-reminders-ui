@@ -1,5 +1,7 @@
 import { Page } from '@playwright/test'
 import tokenVerification from './mockApis/tokenVerification'
+import probationFrontendComponentsApi from './mockApis/probationFrontendComponentsApi'
+import mpop from './mockApis/mpop'
 import notification from './mockApis/notification'
 import hmppsAuth, { type UserToken } from './mockApis/hmppsAuth'
 import { resetStubs } from './mockApis/wiremock'
@@ -25,6 +27,8 @@ export const login = async (
     hmppsAuth.stubSignOutPage(),
     hmppsAuth.token({ name, roles, authSource }),
     tokenVerification.stubVerifyToken(active),
+    mpop.stubUserAccess(),
+    probationFrontendComponentsApi.stubComponents(),
     notification.getSmsNotifications(),
     notification.getNotification0001(),
     notification.getSmsNotificationsForA000001OlderThan0001(),

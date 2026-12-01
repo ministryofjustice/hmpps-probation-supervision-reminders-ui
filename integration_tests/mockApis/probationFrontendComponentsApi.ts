@@ -14,4 +14,20 @@ export default {
         jsonBody: { status: httpStatus === 200 ? 'UP' : 'DOWN' },
       },
     }),
+  // Empty HTML makes the app render its fallback header and footer, without logging unmatched requests.
+  stubComponents: (): SuperAgentRequest =>
+    stubFor({
+      request: {
+        method: 'GET',
+        urlPattern: '/probation-frontend-components/api/components.*',
+      },
+      response: {
+        status: 200,
+        headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+        jsonBody: {
+          header: { html: '', css: [], javascript: [] },
+          footer: { html: '', css: [], javascript: [] },
+        },
+      },
+    }),
 }

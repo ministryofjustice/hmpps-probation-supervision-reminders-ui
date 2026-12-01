@@ -24,6 +24,7 @@ test.describe('Health', () => {
         accessibility.stubPing(),
         privacyPolicy.stubPing(),
         mpop.stubPing(),
+        mpop.stubMasApiPing(),
       ])
     })
 
