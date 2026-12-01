@@ -62,17 +62,17 @@ Useful commands (container name is `mpop-redis`):
 
 ```bash
 # list session keys / count all keys
-docker exec mpop-redis redis-cli --scan --pattern "sess:*"
-docker exec mpop-redis redis-cli DBSIZE
+docker exec mpop-reminders-ui-redis redis-cli --scan --pattern "sess:*"
+docker exec mpop-reminders-ui-redis redis-cli DBSIZE
 
 # whole session, pretty printed
-docker exec mpop-redis redis-cli GET "sess:<id>" | jq .
+docker exec mpop-reminders-ui-redis redis-cli GET "sess:<id>" | jq .
 
 # seconds left before the session expires
-docker exec mpop-redis redis-cli TTL "sess:<id>"
+docker exec mpop-reminders-ui-redis redis-cli TTL "sess:<id>"
 
 # delete a session (forces a new sign-in)
-docker exec mpop-redis redis-cli DEL "sess:<id>"
+docker exec mpop-reminders-ui-redis redis-cli DEL "sess:<id>"
 
 # clear everything
 docker exec mpop-redis redis-cli FLUSHALL
