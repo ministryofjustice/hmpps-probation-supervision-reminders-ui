@@ -1,6 +1,6 @@
 import httpMocks from 'node-mocks-http'
 import config from './config'
-import { defaultName } from './utils/azureAppInsights'
+import applicationInfo from './applicationInfo'
 
 jest.mock('./config', () => ({
   appInsights: {
@@ -8,8 +8,9 @@ jest.mock('./config', () => ({
   },
 }))
 
-jest.mock('./utils/azureAppInsights', () => ({
-  defaultName: jest.fn(),
+jest.mock('./applicationInfo', () => ({
+  __esModule: true,
+  default: jest.fn(),
 }))
 
 describe('baseController', () => {
@@ -19,7 +20,7 @@ describe('baseController', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    ;(defaultName as jest.Mock).mockReturnValue('test-role-name')
+    ;(applicationInfo as jest.Mock).mockReturnValue({ applicationName: 'test-role-name' })
   })
 
   it('should set application insights connection string and role name in res.locals', () => {
@@ -33,7 +34,7 @@ describe('baseController', () => {
     expect(res.locals.applicationInsightsConnectionString).toBe('test-connection-string')
     expect(res.locals.applicationInsightsRoleName).toBe('test-role-name')
     expect(next).toHaveBeenCalled()
-    expect(defaultName).toHaveBeenCalledTimes(1)
+    expect(applicationInfo).toHaveBeenCalledTimes(1)
   })
 
   it('should use connection string from config', () => {
