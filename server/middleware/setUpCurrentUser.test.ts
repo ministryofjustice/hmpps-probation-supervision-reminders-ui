@@ -42,6 +42,7 @@ describe('setUpCurrentUser', () => {
     mockJwtDecode.mockReturnValue({
       name: 'First Last',
       user_id: '123',
+      user_uuid: '11111111-1111-1111-1111-111111111111',
       authorities: ['ROLE_USER'],
     })
 
@@ -58,6 +59,7 @@ describe('setUpCurrentUser', () => {
       token: 'token',
       authSource: 'nomis',
       userId: '123',
+      userUuid: '11111111-1111-1111-1111-111111111111',
       name: 'First Last',
       displayName: 'First Last',
       userRoles: ['USER'],
