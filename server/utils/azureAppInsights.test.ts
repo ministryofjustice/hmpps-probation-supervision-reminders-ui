@@ -1,214 +1,81 @@
-import {
-  addOperationNameProcessor,
-  cloudRoleProcessor,
-  ignoredDependenciesProcessor,
-  ignoredRequestsProcessor,
-} from './azureAppInsights'
+import { initialiseTelemetry, flushTelemetry, telemetry } from '@ministryofjustice/hmpps-azure-telemetry'
 
-type RequestData = { name: string; success: boolean } & Record<string, unknown>
-type RemoteDependencyData = { target: string; success: boolean } & Record<string, unknown>
-interface TelemetryItem {
-  tags?: Record<string, string>
-  data: {
-    baseType: string
-    baseData: RequestData | RemoteDependencyData | Record<string, unknown>
-  }
-  time?: unknown
-  name?: string
-}
-
-interface TestEnvelope {
-  tags: Record<string, string>
-  data: {
-    baseData?: {
-      name?: string
-    }
-  }
-}
-
-const createEnvelope = (baseData: RequestData | RemoteDependencyData, baseType = 'RequestData'): TelemetryItem =>
-  ({
-    data: {
-      baseType,
-      baseData,
+jest.mock('@ministryofjustice/hmpps-azure-telemetry', () => ({
+  initialiseTelemetry: jest.fn(),
+  flushTelemetry: jest.fn(),
+  telemetry: {
+    processors: {
+      filterSpanWherePath: jest.fn(),
+      enrichSpanNameWithHttpRoute: jest.fn(),
     },
-    time: new Date(),
-    name: 'test',
-  }) as TelemetryItem
+  },
+}))
+jest.mock('../applicationInfo', () => ({
+  __esModule: true,
+  default: jest.fn().mockReturnValue({ applicationName: 'test-app' }),
+}))
+
+const builder = { addFilter: jest.fn(), addModifier: jest.fn(), startRecording: jest.fn() }
 
 describe('azureAppInsights', () => {
-  describe('ignoredRequestsProcessor', () => {
-    it.each([
-      ['GET /assets/some.css', false],
-      ['GET /health', false],
-      ['GET /ping', false],
-      ['GET /info', false],
-      ['GET /something-else', true],
-      ['GET /something-else/random', true],
-      ['GET /sandwich/health/with-something-else', true],
-    ])(`Request '%s' logged by app insights when request is successful: '%s'`, (name: string, logged: boolean) => {
-      const requestData: RequestData = {
-        name,
-        success: true,
-        duration: '00.00:00:01.000',
-        responseCode: '200',
-        id: 'id',
-      }
+  let processOn: jest.SpyInstance
+  let processExit: jest.SpyInstance
 
-      const envelope = createEnvelope(requestData, 'RequestData')
-
-      expect(ignoredRequestsProcessor(envelope)).toBe(logged)
+  const loadModule = () => {
+    jest.isolateModules(() => {
+      // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+      require('./azureAppInsights')
     })
+  }
 
-    it.each([
-      'GET /assets/some.css',
-      'GET /health',
-      'GET /ping',
-      'GET /info',
-      'GET /something-else',
-      'GET /something-else/random',
-      'GET /sandwich/health/with-something-else',
-    ])(`Request '%s' is logged by app insights when request is not successful`, (name: string) => {
-      const requestData: RequestData = {
-        name,
-        success: false,
-        duration: '00.00:00:01.000',
-        responseCode: '500',
-        id: 'id',
-      }
+  const signalHandler = (signal: string) => processOn.mock.calls.find(([name]) => name === signal)[1]
 
-      const envelope = createEnvelope(requestData, 'RequestData')
-
-      expect(ignoredRequestsProcessor(envelope)).toBe(true)
-    })
+  beforeEach(() => {
+    jest.clearAllMocks()
+    builder.addFilter.mockReturnValue(builder)
+    builder.addModifier.mockReturnValue(builder)
+    ;(initialiseTelemetry as jest.Mock).mockReturnValue(builder)
+    ;(telemetry.processors.filterSpanWherePath as jest.Mock).mockReturnValue('filter')
+    ;(telemetry.processors.enrichSpanNameWithHttpRoute as jest.Mock).mockReturnValue('modifier')
+    processOn = jest.spyOn(process, 'on').mockImplementation(() => process)
+    processExit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as () => never)
   })
 
-  describe('ignoredDependenciesProcessor', () => {
-    it.each([
-      ['sqs.eu-west-2.amazonaws.com', false],
-      ['sqs.us-east-1.amazonaws.com', false],
-      ['anything.else', true],
-    ])(`Dependency '%s' logged by app insights when request is successful: '%s'`, (target: string, logged: boolean) => {
-      const dependencyData: RemoteDependencyData = {
-        target,
-        success: true,
-        name: 'dependency',
-        duration: '00.00:00:01.000',
-      }
-
-      const envelope = createEnvelope(dependencyData, 'RemoteDependencyData')
-
-      expect(ignoredDependenciesProcessor(envelope)).toBe(logged)
-    })
-
-    it.each(['sqs.eu-west-2.amazonaws.com', 'sqs.us-east-1.amazonaws.com', 'anything.else'])(
-      `Dependency '%s' is logged by app insights when request is not successful`,
-      (target: string) => {
-        const dependencyData: RemoteDependencyData = {
-          target,
-          success: false,
-          name: 'dependency',
-          duration: '00.00:00:01.000',
-        }
-
-        const envelope = createEnvelope(dependencyData, 'RemoteDependencyData')
-
-        expect(ignoredDependenciesProcessor(envelope)).toBe(true)
-      },
-    )
+  afterEach(() => {
+    processOn.mockRestore()
+    processExit.mockRestore()
   })
 
-  describe('cloudRoleProcessor', () => {
-    it('should set cloud role name from environment variable', () => {
-      const originalRoleName = process.env.APPLICATIONINSIGHTS_ROLE_NAME
-      try {
-        process.env.APPLICATIONINSIGHTS_ROLE_NAME = 'test-role'
-        const envelope = {
-          tags: {} as Record<string, string>,
-        }
+  it('initialises telemetry, registers filter and modifier, and starts recording', () => {
+    loadModule()
 
-        cloudRoleProcessor(envelope)
-
-        expect(envelope.tags['ai.cloud.role']).toBe('test-role')
-      } finally {
-        if (originalRoleName === undefined) {
-          delete process.env.APPLICATIONINSIGHTS_ROLE_NAME
-        } else {
-          process.env.APPLICATIONINSIGHTS_ROLE_NAME = originalRoleName
-        }
-      }
-    })
+    expect(initialiseTelemetry).toHaveBeenCalledWith(expect.objectContaining({ serviceName: 'test-app' }))
+    expect(telemetry.processors.filterSpanWherePath).toHaveBeenCalledWith([
+      '/ping',
+      '/metrics',
+      '/health',
+      '/info',
+      '/assets/*',
+      '/favicon.ico',
+    ])
+    expect(builder.addFilter).toHaveBeenCalledWith('filter')
+    expect(builder.addModifier).toHaveBeenCalledWith('modifier')
+    expect(builder.startRecording).toHaveBeenCalledTimes(1)
   })
 
-  describe('addOperationNameProcessor', () => {
-    it('should update operation name when override is present', () => {
-      const envelope: TestEnvelope = {
-        tags: { 'ai.operation.name': 'old-name' },
-        data: {
-          baseData: {
-            name: 'old-name',
-          },
-        },
-      }
-
-      const contextObjects = {
-        correlationContext: {
-          customProperties: {
-            getProperty: jest.fn().mockReturnValue('new-name'),
-          },
-        },
-      }
-
-      const result = addOperationNameProcessor(envelope, contextObjects)
-
-      expect(result).toBe(true)
-      expect(envelope.tags['ai.operation.name']).toBe('new-name')
-      expect(envelope.data.baseData?.name).toBe('new-name')
+  it.each(['SIGTERM', 'SIGINT'])('flushes telemetry before exiting on %s', async signal => {
+    const order: string[] = []
+    ;(flushTelemetry as jest.Mock).mockImplementation(async () => {
+      order.push('flush')
     })
+    processExit.mockImplementation((() => {
+      order.push('exit')
+    }) as () => never)
 
-    it('should not update operation name when override is missing', () => {
-      const envelope: TestEnvelope = {
-        tags: { 'ai.operation.name': 'old-name' },
-        data: {
-          baseData: {
-            name: 'old-name',
-          },
-        },
-      }
+    loadModule()
+    await signalHandler(signal)()
 
-      const contextObjects = {
-        correlationContext: {
-          customProperties: {
-            getProperty: jest.fn().mockReturnValue(undefined),
-          },
-        },
-      }
-
-      const result = addOperationNameProcessor(envelope, contextObjects)
-
-      expect(result).toBe(true)
-      expect(envelope.tags['ai.operation.name']).toBe('old-name')
-      expect(envelope.data.baseData?.name).toBe('old-name')
-    })
-
-    it('should not update operation name when envelope structure is invalid', () => {
-      const envelope: TestEnvelope = {
-        tags: {},
-        data: {},
-      }
-
-      const contextObjects = {
-        correlationContext: {
-          customProperties: {
-            getProperty: jest.fn().mockReturnValue('new-name'),
-          },
-        },
-      }
-
-      const result = addOperationNameProcessor(envelope, contextObjects)
-
-      expect(result).toBe(true)
-      expect(envelope.tags['ai.operation.name']).toBeUndefined()
-    })
+    expect(order).toEqual(['flush', 'exit'])
+    expect(processExit).toHaveBeenCalledWith(0)
   })
 })
